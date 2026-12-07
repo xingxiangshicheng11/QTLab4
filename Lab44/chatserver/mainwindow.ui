@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>820</width>
-    <height>600</height>
+    <height>620</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -16,109 +16,19 @@
   <widget class="QWidget" name="centralwidget">
    <layout class="QVBoxLayout" name="mainLayout">
     <item>
-     <widget class="QGroupBox" name="groupControl">
-      <property name="sizePolicy">
-       <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-        <horstretch>0</horstretch>
-        <verstretch>0</verstretch>
-       </sizepolicy>
-      </property>
+     <widget class="QGroupBox" name="groupLog">
       <property name="title">
-       <string>服务器控制</string>
+       <string>服务器日志</string>
       </property>
-      <layout class="QHBoxLayout" name="layoutControl">
+      <layout class="QVBoxLayout" name="layoutLog">
        <item>
-        <widget class="QLabel" name="labPort">
-         <property name="text">
-          <string>监听端口：</string>
+        <widget class="QTextEdit" name="textLog">
+         <property name="readOnly">
+          <bool>true</bool>
          </property>
         </widget>
-       </item>
-       <item>
-        <widget class="QSpinBox" name="spinPort">
-         <property name="minimum">
-          <number>1024</number>
-         </property>
-         <property name="maximum">
-          <number>65535</number>
-         </property>
-         <property name="value">
-          <number>8888</number>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="btnStart">
-         <property name="text">
-          <string>启动服务</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="btnStop">
-         <property name="enabled">
-          <bool>false</bool>
-         </property>
-         <property name="text">
-          <string>停止服务</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QLabel" name="labStatus">
-         <property name="text">
-          <string>● 已停止</string>
-         </property>
-         <property name="styleSheet">
-          <string notr="true">color: #888888;</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <spacer name="spacerControl">
-         <property name="orientation">
-          <enum>Qt::Horizontal</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>40</width>
-           <height>20</height>
-          </size>
-         </property>
-        </spacer>
        </item>
       </layout>
-     </widget>
-    </item>
-    <item>
-     <widget class="QSplitter" name="splitter">
-      <property name="orientation">
-       <enum>Qt::Horizontal</enum>
-      </property>
-      <widget class="QGroupBox" name="groupUsers">
-       <property name="title">
-        <string>在线用户</string>
-       </property>
-       <layout class="QVBoxLayout" name="layoutUsers">
-        <item>
-         <widget class="QListWidget" name="listUsers"/>
-        </item>
-       </layout>
-      </widget>
-      <widget class="QGroupBox" name="groupLog">
-       <property name="title">
-        <string>服务器日志</string>
-       </property>
-       <layout class="QVBoxLayout" name="layoutLog">
-        <item>
-         <widget class="QPlainTextEdit" name="textLog">
-          <property name="readOnly">
-           <bool>true</bool>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </widget>
      </widget>
     </item>
     <item>
@@ -137,9 +47,9 @@
        </spacer>
       </item>
       <item>
-       <widget class="QPushButton" name="btnClearLog">
+       <widget class="QPushButton" name="btnToggle">
         <property name="text">
-         <string>清空日志</string>
+         <string>启动服务器</string>
         </property>
        </widget>
       </item>
@@ -147,17 +57,6 @@
     </item>
    </layout>
   </widget>
-  <widget class="QMenuBar" name="menubar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>820</width>
-     <height>26</height>
-    </rect>
-   </property>
-  </widget>
-  <widget class="QStatusBar" name="statusbar"/>
  </widget>
  <resources/>
  <connections/>

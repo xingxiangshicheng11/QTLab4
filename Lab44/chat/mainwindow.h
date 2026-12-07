@@ -15,6 +15,10 @@ public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
 
+private slots:
+    void on_btnLogin_clicked();
+    void on_btnExit_clicked();
+
 private:
     Ui::MainWindow *ui;
 };
