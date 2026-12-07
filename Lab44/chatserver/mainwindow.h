@@ -3,6 +3,9 @@
 
 #include <QMainWindow>
 #include <QString>
+#include <QList>
+#include <QTcpServer>
+#include <QTcpSocket>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -18,12 +21,20 @@ public:
 
 private slots:
     void on_btnToggle_clicked();
+    void onNewConnection();
+    void onClientReadyRead();
+    void onClientDisconnected();
 
 private:
+    void startServer();
+    void stopServer();
+    void updateUi(bool running);
+    void broadcastData(const QByteArray &data, QTcpSocket *except = nullptr);
     void appendLog(const QString &msg, const QString &level = QStringLiteral("INFO"));
-    void setRunning(bool running);
 
     Ui::MainWindow *ui;
+    QTcpServer *m_server = nullptr;
+    QList<QTcpSocket *> m_clients;
     bool m_running = false;
 };
 #endif // MAINWINDOW_H
