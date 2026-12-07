@@ -6,6 +6,10 @@
 #include <QDebug>
 #include <QStringList>
 
+namespace {
+const quint16 kPort = 8888;
+}
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
@@ -21,15 +25,15 @@ MainWindow::MainWindow(QWidget *parent)
         ui->editNickname->setText(args.at(nickIdx + 1));
 
     if (args.contains(QStringLiteral("--chat"))) {
-        QString nickname = ui->editNickname->text().trimmed();
-        if (nickname.isEmpty())
-            nickname = QStringLiteral("访客");
-        doLogin(nickname, ui->editHost->text().trimmed());
+        if (ui->editNickname->text().trimmed().isEmpty())
+            ui->editNickname->setText(QStringLiteral("访客"));
+        on_btnLogin_clicked();
     }
 }
 
 MainWindow::~MainWindow()
 {
+    resetSocket();
     delete ui;
 }
 
@@ -49,14 +53,102 @@ void MainWindow::on_btnLogin_clicked()
         return;
     }
 
+    attemptConnect(host, nickname);
+}
+
+void MainWindow::attemptConnect(const QString &host, const QString &nickname)
+{
+    resetSocket();
+
+    m_pendingNickname = nickname;
+    m_socket = new QTcpSocket(this);
+
+    connect(m_socket, &QTcpSocket::connected, this, &MainWindow::onSocketConnected);
+    connect(m_socket, &QTcpSocket::disconnected, this, &MainWindow::onSocketDisconnected);
+    connect(m_socket, &QTcpSocket::readyRead, this, &MainWindow::onSocketReadyRead);
+    connect(m_socket, QOverload<QAbstractSocket::SocketError>::of(&QAbstractSocket::error),
+            this, &MainWindow::onSocketError);
+
+    ui->btnLogin->setEnabled(false);
+    ui->labTips->setText(QStringLiteral("正在连接服务器 %1:%2 ...").arg(host).arg(kPort));
+    qDebug().noquote() << QStringLiteral("[client] connecting %1:%2").arg(host).arg(kPort);
+
+    m_socket->connectToHost(host, kPort);
+}
+
+void MainWindow::onSocketConnected()
+{
+    m_nickname = m_pendingNickname;
+    setLoggedIn(true);
+
+    ui->textChat->clear();
+    ui->listUsers->clear();
+    ui->listUsers->addItem(m_nickname);
+    appendChat(QStringLiteral("已连接到服务器，欢迎 %1 进入聊天室。").arg(m_nickname),
+               QStringLiteral("#888888"));
+
     ui->labTips->clear();
-    doLogin(nickname, host);
+    ui->btnLogin->setEnabled(true);
+    ui->stackedWidget->setCurrentWidget(ui->pageChat);
+    ui->editMessage->setFocus();
+
+    qDebug().noquote() << QStringLiteral("[client] connected as %1").arg(m_nickname);
+}
+
+void MainWindow::onSocketDisconnected()
+{
+    const bool wasLoggedIn = m_loggedIn;
+    const bool userExiting = m_userExiting;
+    m_userExiting = false;
+
+    setLoggedIn(false);
+    ui->btnLogin->setEnabled(true);
+    ui->stackedWidget->setCurrentWidget(ui->pageLogin);
+
+    if (wasLoggedIn && !userExiting)
+        ui->labTips->setText(QStringLiteral("与服务器断开连接"));
+    else if (userExiting)
+        ui->labTips->clear();
+
+    qDebug().noquote() << QStringLiteral("[client] disconnected");
+    resetSocket();
+}
+
+void MainWindow::onSocketReadyRead()
+{
+    if (!m_socket)
+        return;
+
+    const QString text = QString::fromUtf8(m_socket->readAll()).replace(QStringLiteral("\r"), QString());
+    const QStringList lines = text.split(QChar('\n'), QString::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const QString trimmed = line.trimmed();
+        if (!trimmed.isEmpty())
+            appendChat(trimmed, QStringLiteral("#333333"));
+    }
+}
+
+void MainWindow::onSocketError(QAbstractSocket::SocketError error)
+{
+    Q_UNUSED(error)
+
+    const QString err = m_socket ? m_socket->errorString() : QStringLiteral("未知错误");
+    qDebug().noquote() << QStringLiteral("[client] socket error: %1").arg(err);
+
+    if (!m_loggedIn) {
+        ui->labTips->setText(QStringLiteral("连接失败：%1").arg(err));
+        ui->btnLogin->setEnabled(true);
+        resetSocket();
+    }
 }
 
 void MainWindow::on_btnExit_clicked()
 {
-    if (m_loggedIn)
-        qDebug().noquote() << QStringLiteral("[client] %1 logout").arg(m_nickname);
+    if (m_socket && m_socket->state() != QAbstractSocket::UnconnectedState) {
+        m_userExiting = true;
+        m_socket->disconnectFromHost();
+        return;
+    }
 
     setLoggedIn(false);
     m_nickname.clear();
@@ -71,8 +163,14 @@ void MainWindow::on_btnSend_clicked()
     const QString text = ui->editMessage->text().trimmed();
     if (text.isEmpty() || !m_loggedIn)
         return;
+    if (!m_socket || m_socket->state() != QAbstractSocket::ConnectedState)
+        return;
 
-    appendChat(QStringLiteral("%1：%2").arg(m_nickname, text), QStringLiteral("#1565c0"));
+    const QString payload = QStringLiteral("%1：%2").arg(m_nickname, text);
+    m_socket->write(payload.toUtf8() + '\n');
+    m_socket->flush();
+
+    appendChat(payload, QStringLiteral("#1565c0"));
     ui->editMessage->clear();
     ui->editMessage->setFocus();
     qDebug().noquote() << QStringLiteral("[client] send: %1").arg(text);
@@ -83,23 +181,16 @@ void MainWindow::on_editMessage_returnPressed()
     on_btnSend_clicked();
 }
 
-void MainWindow::doLogin(const QString &nickname, const QString &host)
+void MainWindow::resetSocket()
 {
-    m_nickname = nickname;
-    setLoggedIn(true);
+    if (!m_socket)
+        return;
 
-    ui->textChat->clear();
-    ui->listUsers->clear();
-    ui->listUsers->addItem(nickname);
-    appendChat(QStringLiteral("欢迎 %1 进入聊天室（模拟登录 %2:8888）")
-                   .arg(nickname, host),
-               QStringLiteral("#888888"));
-
-    ui->stackedWidget->setCurrentWidget(ui->pageChat);
-    ui->editMessage->setFocus();
-    qDebug().noquote()
-        << QStringLiteral("[client] login nickname=%1 host=%2 port=8888")
-               .arg(nickname, host);
+    QTcpSocket *socket = m_socket;
+    m_socket = nullptr;
+    socket->disconnect(this);
+    socket->abort();
+    socket->deleteLater();
 }
 
 void MainWindow::appendChat(const QString &text, const QString &color)
