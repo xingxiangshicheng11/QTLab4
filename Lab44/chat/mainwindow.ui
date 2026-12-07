@@ -121,10 +121,23 @@
                  </property>
                 </widget>
                </item>
-              </layout>
-             </item>
-             <item alignment="Qt::AlignHCenter">
-              <widget class="QPushButton" name="btnLogin">
+               </layout>
+              </item>
+              <item>
+               <widget class="QLabel" name="labTips">
+                <property name="styleSheet">
+                 <string notr="true">color: #c62828;</string>
+                </property>
+                <property name="text">
+                 <string notr="true"/>
+                </property>
+                <property name="alignment">
+                 <set>Qt::AlignCenter</set>
+                </property>
+               </widget>
+              </item>
+              <item alignment="Qt::AlignHCenter">
+               <widget class="QPushButton" name="btnLogin">
                <property name="text">
                 <string>登录聊天室</string>
                </property>
