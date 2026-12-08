@@ -3,6 +3,9 @@
 
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
+#include <QByteArray>
+#include <QJsonObject>
 #include <QTcpSocket>
 
 QT_BEGIN_NAMESPACE
@@ -31,11 +34,15 @@ private slots:
 private:
     void attemptConnect(const QString &host, const QString &nickname);
     void resetSocket();
+    void processLine(const QByteArray &line);
+    void updateUserList(const QStringList &users);
+    void sendJson(const QJsonObject &obj);
     void appendChat(const QString &text, const QString &color = QString());
     void setLoggedIn(bool loggedIn);
 
     Ui::MainWindow *ui;
     QTcpSocket *m_socket = nullptr;
+    QByteArray m_recvBuffer;
     QString m_pendingNickname;
     QString m_nickname;
     bool m_loggedIn = false;

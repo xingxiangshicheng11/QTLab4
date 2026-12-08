@@ -4,6 +4,10 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QJsonValue>
 #include <QStringList>
 
 namespace {
@@ -60,6 +64,8 @@ void MainWindow::attemptConnect(const QString &host, const QString &nickname)
 {
     resetSocket();
 
+    m_nickname.clear();
+    m_recvBuffer.clear();
     m_pendingNickname = nickname;
     m_socket = new QTcpSocket(this);
 
@@ -79,11 +85,11 @@ void MainWindow::attemptConnect(const QString &host, const QString &nickname)
 void MainWindow::onSocketConnected()
 {
     m_nickname = m_pendingNickname;
+    m_recvBuffer.clear();
     setLoggedIn(true);
 
     ui->textChat->clear();
     ui->listUsers->clear();
-    ui->listUsers->addItem(m_nickname);
     appendChat(QStringLiteral("已连接到服务器，欢迎 %1 进入聊天室。").arg(m_nickname),
                QStringLiteral("#888888"));
 
@@ -91,6 +97,11 @@ void MainWindow::onSocketConnected()
     ui->btnLogin->setEnabled(true);
     ui->stackedWidget->setCurrentWidget(ui->pageChat);
     ui->editMessage->setFocus();
+
+    QJsonObject login;
+    login.insert(QStringLiteral("type"), QStringLiteral("login"));
+    login.insert(QStringLiteral("sender"), m_nickname);
+    sendJson(login);
 
     qDebug().noquote() << QStringLiteral("[client] connected as %1").arg(m_nickname);
 }
@@ -119,13 +130,53 @@ void MainWindow::onSocketReadyRead()
     if (!m_socket)
         return;
 
-    const QString text = QString::fromUtf8(m_socket->readAll()).replace(QStringLiteral("\r"), QString());
-    const QStringList lines = text.split(QChar('\n'), QString::SkipEmptyParts);
-    for (const QString &line : lines) {
-        const QString trimmed = line.trimmed();
-        if (!trimmed.isEmpty())
-            appendChat(trimmed, QStringLiteral("#333333"));
+    m_recvBuffer.append(m_socket->readAll());
+
+    int idx = m_recvBuffer.indexOf('\n');
+    while (idx >= 0) {
+        QByteArray line = m_recvBuffer.left(idx);
+        m_recvBuffer.remove(0, idx + 1);
+        if (line.endsWith('\r'))
+            line.chop(1);
+        if (!line.trimmed().isEmpty())
+            processLine(line);
+        idx = m_recvBuffer.indexOf('\n');
     }
+}
+
+void MainWindow::processLine(const QByteArray &line)
+{
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(line, &parseError);
+
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        appendChat(QString::fromUtf8(line), QStringLiteral("#888888"));
+        return;
+    }
+
+    const QJsonObject obj = doc.object();
+    const QString type = obj.value(QStringLiteral("type")).toString();
+
+    if (type == QStringLiteral("userlist")) {
+        QStringList users;
+        const QJsonArray array = obj.value(QStringLiteral("userlist")).toArray();
+        for (const QJsonValue &value : array)
+            users.append(value.toString());
+        updateUserList(users);
+    } else if (type == QStringLiteral("txt")) {
+        const QString sender = obj.value(QStringLiteral("sender")).toString();
+        const QString txt = obj.value(QStringLiteral("txt")).toString();
+        appendChat(QStringLiteral("%1：%2").arg(sender, txt), QStringLiteral("#333333"));
+    } else {
+        appendChat(QString::fromUtf8(line), QStringLiteral("#888888"));
+    }
+}
+
+void MainWindow::updateUserList(const QStringList &users)
+{
+    ui->listUsers->clear();
+    for (const QString &name : users)
+        ui->listUsers->addItem(name);
 }
 
 void MainWindow::onSocketError(QAbstractSocket::SocketError error)
@@ -166,11 +217,13 @@ void MainWindow::on_btnSend_clicked()
     if (!m_socket || m_socket->state() != QAbstractSocket::ConnectedState)
         return;
 
-    const QString payload = QStringLiteral("%1：%2").arg(m_nickname, text);
-    m_socket->write(payload.toUtf8() + '\n');
-    m_socket->flush();
+    QJsonObject obj;
+    obj.insert(QStringLiteral("type"), QStringLiteral("txt"));
+    obj.insert(QStringLiteral("sender"), m_nickname);
+    obj.insert(QStringLiteral("txt"), text);
+    sendJson(obj);
 
-    appendChat(payload, QStringLiteral("#1565c0"));
+    appendChat(QStringLiteral("%1：%2").arg(m_nickname, text), QStringLiteral("#1565c0"));
     ui->editMessage->clear();
     ui->editMessage->setFocus();
     qDebug().noquote() << QStringLiteral("[client] send: %1").arg(text);
@@ -183,6 +236,8 @@ void MainWindow::on_editMessage_returnPressed()
 
 void MainWindow::resetSocket()
 {
+    m_recvBuffer.clear();
+
     if (!m_socket)
         return;
 
@@ -191,6 +246,15 @@ void MainWindow::resetSocket()
     socket->disconnect(this);
     socket->abort();
     socket->deleteLater();
+}
+
+void MainWindow::sendJson(const QJsonObject &obj)
+{
+    if (!m_socket || m_socket->state() != QAbstractSocket::ConnectedState)
+        return;
+
+    m_socket->write(QJsonDocument(obj).toJson(QJsonDocument::Compact) + '\n');
+    m_socket->flush();
 }
 
 void MainWindow::appendChat(const QString &text, const QString &color)
