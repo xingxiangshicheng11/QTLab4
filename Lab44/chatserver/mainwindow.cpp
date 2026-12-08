@@ -100,12 +100,15 @@ void MainWindow::onNewConnection()
         m_clients.append(socket);
         m_buffers.insert(socket, QByteArray());
 
+        const QString peer = QStringLiteral("%1:%2")
+                                 .arg(socket->peerAddress().toString())
+                                 .arg(socket->peerPort());
+        socket->setProperty("peer", peer);
+
         connect(socket, &QTcpSocket::readyRead, this, &MainWindow::onClientReadyRead);
         connect(socket, &QTcpSocket::disconnected, this, &MainWindow::onClientDisconnected);
 
-        appendLog(QStringLiteral("新客户端连接：%1:%2")
-                      .arg(socket->peerAddress().toString())
-                      .arg(socket->peerPort()));
+        appendLog(QStringLiteral("新客户端连接：%1").arg(peer));
     }
 }
 
@@ -147,6 +150,8 @@ void MainWindow::processLine(QTcpSocket *socket, const QByteArray &line)
 
     if (type == QStringLiteral("login")) {
         handleLogin(socket, doc.object().value(QStringLiteral("sender")).toString());
+    } else if (type == QStringLiteral("logout")) {
+        handleLogout(socket);
     } else if (type == QStringLiteral("txt")) {
         handleText(socket, doc.object().value(QStringLiteral("txt")).toString());
     } else {
@@ -169,9 +174,18 @@ void MainWindow::handleLogin(QTcpSocket *socket, const QString &nickname)
                   .arg(socket->peerPort()),
               QStringLiteral("SUCCESS"));
 
-    const QList<QTcpSocket *> targets = m_clients;
-    for (QTcpSocket *target : targets)
-        sendUserList(target);
+    broadcastUserList();
+}
+
+void MainWindow::handleLogout(QTcpSocket *socket)
+{
+    const QString name = m_users.take(socket);
+    if (name.isEmpty())
+        return;
+
+    socket->setProperty("loggedOut", true);
+    appendLog(QStringLiteral("用户退出：%1").arg(name), QStringLiteral("WARN"));
+    broadcastUserList(socket);
 }
 
 void MainWindow::handleText(QTcpSocket *socket, const QString &txt)
@@ -192,7 +206,7 @@ void MainWindow::handleText(QTcpSocket *socket, const QString &txt)
     broadcastJson(obj, socket);
 }
 
-void MainWindow::sendUserList(QTcpSocket *target)
+void MainWindow::broadcastUserList(QTcpSocket *except)
 {
     QJsonArray users;
     for (const QString &name : m_users)
@@ -202,7 +216,11 @@ void MainWindow::sendUserList(QTcpSocket *target)
     obj.insert(QStringLiteral("type"), QStringLiteral("userlist"));
     obj.insert(QStringLiteral("userlist"), users);
 
-    sendJson(target, obj);
+    for (QTcpSocket *socket : m_clients) {
+        if (socket == except)
+            continue;
+        sendJson(socket, obj);
+    }
 }
 
 void MainWindow::sendJson(QTcpSocket *target, const QJsonObject &obj)
@@ -245,19 +263,19 @@ void MainWindow::onClientDisconnected()
     if (!socket)
         return;
 
-    const QString name = m_users.value(socket);
-    const QString peer = QStringLiteral("%1:%2")
-                             .arg(socket->peerAddress().toString())
-                             .arg(socket->peerPort());
+    const QString peer = socket->property("peer").toString();
+    const bool loggedOut = socket->property("loggedOut").toBool();
+    const QString name = m_users.take(socket);
 
     m_clients.removeAll(socket);
     m_buffers.remove(socket);
-    m_users.remove(socket);
 
-    if (name.isEmpty())
-        appendLog(QStringLiteral("客户端断开：%1").arg(peer));
-    else
+    if (!name.isEmpty()) {
         appendLog(QStringLiteral("用户退出：%1（%2）").arg(name, peer), QStringLiteral("WARN"));
+        broadcastUserList(socket);
+    } else if (!loggedOut) {
+        appendLog(QStringLiteral("客户端断开：%1").arg(peer));
+    }
 
     socket->deleteLater();
 }

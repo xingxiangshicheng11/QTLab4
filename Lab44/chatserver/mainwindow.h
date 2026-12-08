@@ -35,8 +35,9 @@ private:
     void updateUi(bool running);
     void processLine(QTcpSocket *socket, const QByteArray &line);
     void handleLogin(QTcpSocket *socket, const QString &nickname);
+    void handleLogout(QTcpSocket *socket);
     void handleText(QTcpSocket *socket, const QString &txt);
-    void sendUserList(QTcpSocket *target);
+    void broadcastUserList(QTcpSocket *except = nullptr);
     void sendJson(QTcpSocket *target, const QJsonObject &obj);
     void broadcastJson(const QJsonObject &obj, QTcpSocket *except = nullptr);
     void broadcastRaw(const QByteArray &data, QTcpSocket *except = nullptr);

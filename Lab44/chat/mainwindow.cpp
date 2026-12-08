@@ -195,6 +195,13 @@ void MainWindow::onSocketError(QAbstractSocket::SocketError error)
 
 void MainWindow::on_btnExit_clicked()
 {
+    if (m_socket && m_socket->state() == QAbstractSocket::ConnectedState) {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("type"), QStringLiteral("logout"));
+        obj.insert(QStringLiteral("sender"), m_nickname);
+        sendJson(obj);
+    }
+
     if (m_socket && m_socket->state() != QAbstractSocket::UnconnectedState) {
         m_userExiting = true;
         m_socket->disconnectFromHost();
